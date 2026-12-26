@@ -26,6 +26,7 @@ import {
   type HlsQualityLevel,
   type ResolvedQualityOption,
 } from "../features/playback/qualityPolicy";
+import { canDecodeHevc } from "../features/playback/hevcCapability";
 import { useContentPreferences } from "../shared/model/contentPreferences";
 import type { Detail, PlayDanmakuSource, PlayInfo, PlayQuality } from "../shared/api/types";
 import { useDanmakuSession } from "../features/danmaku/useDanmakuSession";
@@ -347,6 +348,7 @@ export default function PlayerPage({
       selectedQualityId,
       failedQualityIds,
       legacyLabels: { hd: tr("tv.qualityHevc"), sd: tr("tv.qualityStandard") },
+      hevcSupported: canDecodeHevc(),
     }),
     [loaded?.streams.qualities, loaded?.streams.main, loaded?.streams.hevc, hlsLevels, quality, selectedQualityId, failedQualityIds],
   );
@@ -800,6 +802,13 @@ export default function PlayerPage({
   };
   const changeQuality = (next: Quality) => {
     if (next === quality || next === "hevc" && !loaded?.streams.hevc) return;
+    // HEVC that this device cannot decode must never be selected by hand either: the stream would play audio
+    // over a frozen picture without raising an error. `mediaSrc` comes from qualityPlan, so matching it keeps
+    // the manual switch consistent with the capability-guarded plan.
+    if (next === "hevc" && !canDecodeHevc() && loaded?.streams.main) {
+      setFallbackNotice(tr("tv.hevcHdUnavailableSwitchedBackTo"));
+      return;
+    }
     setSelectedQualityId(null);
     setFailedQualityIds([]);
     const nextSrc = loaded ? (next === "hevc" ? loaded.streams.hevc || loaded.streams.main : loaded.streams.main) : "";
@@ -1021,6 +1030,7 @@ export default function PlayerPage({
                         hevcUrl: freshCached.streams.hevc,
                         preferHevc: quality === "hevc",
                         selectedQualityId,
+                        hevcSupported: canDecodeHevc(),
                       })
                     : "";
                   const preferredHeight = parsePreferredQualityHeight(selectedQualityId);
